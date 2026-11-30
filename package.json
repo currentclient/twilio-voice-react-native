@@ -64,7 +64,7 @@
     "@ngrok/ngrok": "^1.7.0",
     "@react-native-community/eslint-config": "^2.0.0",
     "@types/jest": "^28.1.6",
-    "@types/react": "18.3.31",
+    "@types/react": "18.3.32",
     "@types/react-native": "0.62.18",
     "api-documenter": "github:twilio/api-documenter#v0.0.1",
     "axios": "^1.7.2",
