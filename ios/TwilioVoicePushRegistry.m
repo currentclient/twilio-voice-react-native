@@ -44,6 +44,9 @@ static dispatch_block_t sPendingVoIPCompletion;
 // PRO-8992: the app's non-Twilio call stack (the SIP endpoint's push wake).
 // See TwilioVoiceForeignCallDelegate in the header.
 static id<TwilioVoiceForeignCallDelegate> sForeignCallDelegate;
+// PRO-14891: the process's one PushKit registry. Created once, on the main
+// queue, and never replaced or released. See +ensureSharedPushRegistry.
+static TwilioVoicePushRegistry *sSharedPushRegistry;
 
 // PRO-12789: wraps a PushKit completion so it runs at most once, whichever
 // path (foreign delegate, Twilio invite, placeholder) gets to it.
@@ -156,6 +159,49 @@ static void TVPRSatisfyPendingPushWithPlaceholder(NSString *handleValue, NSStrin
 }
 
 #pragma mark - TwilioVoicePushRegistry methods
+
+// PRO-14891: every caller (the RN module's init, and JS's
+// voice_initializePushRegistry after each login / driver init / bridge reload)
+// used to build a NEW PKPushRegistry and drop the old one, and the JS call does
+// it from the module's background method queue while PushKit delivers on main.
+// A VoIP push already handed to the old registry then ran its delivery block
+// with the delegate gone: nothing was reported to CallKit and PushKit aborted
+// the app (SIGABRT in -[PKPushRegistry
+// _terminateAppIfThereAreUnhandledVoIPPushes], on com.apple.pushkit.ivarqueue,
+// no app frames -- the iOS 1.83.0 (364) crash). Now the registry is created
+// once, on main, and kept for the life of the process; a later call only
+// re-posts the current token so a fresh RN module instance still learns it
+// (what didUpdatePushCredentials on a new registry used to do for it).
++ (void)ensureSharedPushRegistry {
+    dispatch_block_t work = ^{
+        if (sSharedPushRegistry) {
+            NSLog(@"[TwilioVoicePushRegistry] PushKit registry already live -- keeping it (PRO-14891)");
+            [sSharedPushRegistry repostCurrentPushToken];
+            return;
+        }
+        sSharedPushRegistry = [TwilioVoicePushRegistry new];
+        [sSharedPushRegistry updatePushRegistry];
+        NSLog(@"[TwilioVoicePushRegistry] PushKit registry created");
+    };
+    // Async, never sync: the RN module can be built on a thread main is
+    // waiting on. PushKit holds a push until a registry with a delegate
+    // exists, so a one-runloop-turn delay at first creation loses nothing.
+    if ([NSThread isMainThread]) {
+        work();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), work);
+    }
+}
+
+- (void)repostCurrentPushToken {
+    NSData *token = [self.voipRegistry pushTokenForType:PKPushTypeVoIP];
+    // No token yet: didUpdatePushCredentials posts it when PushKit issues it.
+    if (!token) return;
+    [[NSNotificationCenter defaultCenter] postNotificationName:kTwilioVoicePushRegistryNotification
+                                                        object:nil
+                                                      userInfo:@{kTwilioVoicePushRegistryEventType: kTwilioVoicePushRegistryNotificationDeviceTokenUpdated,
+                                                                 kTwilioVoicePushRegistryNotificationDeviceToken: token}];
+}
 
 - (void)updatePushRegistry {
     self.voipRegistry = [[PKPushRegistry alloc] initWithQueue:dispatch_get_main_queue()];

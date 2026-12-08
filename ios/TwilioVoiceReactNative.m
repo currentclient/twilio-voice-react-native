@@ -63,8 +63,6 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 
 @interface TwilioVoiceReactNative ()
 
-@property (nonatomic, strong) TwilioVoicePushRegistry *twilioVoicePushRegistry;
-
 @property(nonatomic, strong) NSData *deviceTokenData;
 @property(nonatomic, strong) NSMutableDictionary *audioDevices;
 @property(nonatomic, strong) NSDictionary *selectedAudioDevice;
@@ -117,8 +115,8 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
         // kills the process for (RBSTerminateContext FRONTBOARD 0xBAADCA11 —
         // "failed to report a CallKit call in response to a PushKit
         // notification"). Creating the registry here removes that window
-        // entirely; the JS-triggered call later simply replaces it with a
-        // fresh instance, unchanged from today's relogin-cycle behavior.
+        // entirely; the JS-triggered call later keeps it (PRO-14891: replacing
+        // it is what aborted the app on an in-flight push).
         [self initializePushRegistry];
         [self initializeAudioDeviceList];
     }
@@ -126,9 +124,11 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
     return self;
 }
 
+// PRO-14891: one registry per process, owned by TwilioVoicePushRegistry, not
+// by this module instance -- a bridge reload or a repeated JS init no longer
+// replaces (and frees) the registry a VoIP push may be in flight on.
 - (void)initializePushRegistry {
-    self.twilioVoicePushRegistry = [TwilioVoicePushRegistry new];
-    [self.twilioVoicePushRegistry updatePushRegistry];
+    [TwilioVoicePushRegistry ensureSharedPushRegistry];
 }
 
 - (void)subscribeToNotifications {
