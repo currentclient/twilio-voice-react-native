@@ -74,7 +74,16 @@ FOUNDATION_EXPORT NSString * const kTwilioVoicePushRegistryNotificationCancelled
 
 @interface TwilioVoicePushRegistry : NSObject
 
+/// Internal: only +ensureSharedPushRegistry may call this (PRO-14891). Calling
+/// it again replaces the live PKPushRegistry, which is the crash it prevents.
 - (void)updatePushRegistry;
+
+/// PRO-14891: creates the process's one PKPushRegistry on the main queue the
+/// first time; every later call keeps it and only re-posts the current VoIP
+/// token as a deviceTokenUpdated notification. Safe from any thread. Replacing
+/// a live registry lets an in-flight VoIP push reach a registry with no
+/// delegate, which PushKit punishes by aborting the app.
++ (void)ensureSharedPushRegistry;
 
 /// Shared CXProvider used for all CallKit interactions.
 /// Created early in +initialize so it is available before the RN module loads.
