@@ -1,5 +1,14 @@
 # Twilio Voice React Native SDK
 
+> **RETIRED — this fork is archived and read-only.**
+>
+> cc-mob-app no longer depends on `@twilio/voice-react-native-sdk`; the Twilio
+> voice driver was removed in PRO-10806. The repository is archived (not
+> deleted) so the commit old cc-mob-app branches pin
+> (`github:currentclient/twilio-voice-react-native#768fb763…`) still resolves
+> if one of them is ever rebuilt. Do not open new work here.
+> Retirement: [PRO-15047](https://linear.app/currentclient/issue/PRO-15047/archive-the-currentclienttwilio-voice-react-native-fork)
+
 > **CurrentClient fork** (`currentclient/twilio-voice-react-native`)
 >
 > This is CurrentClient's first-party fork of the Twilio Voice React Native
